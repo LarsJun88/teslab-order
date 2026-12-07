@@ -66,3 +66,24 @@ test('picking rows match first two name characters and partial address, rejectin
     assert.match(match([{ ...order, status: '배송중' }])[0].reason, /없음/);
     assert.match(matchPickingRows([[], row, row], 0, columns, [order])[0].reason, /중복/);
 });
+
+test('two-character masked recipients require matching address and any supplied postcode', () => {
+    const columns = { waybill: 0, name: 1, zip: 2, address: 3, items: 4 };
+    const order = { orderId: 'ORD-261208-12345', status: '배송준비', shipName: '김별',
+        postalCode: '01234', addressBasic: '서울 강남로 10', addressDetail: '101호',
+        cart: [{ optionName: '테스트 상품', quantity: 1 }] };
+    const other = { ...order, orderId: 'ORD-261208-12346', shipName: '김봄' };
+    const longer = { ...other, shipName: '김별빛' };
+    const match = (orders, name = '김*', zip = '01234', address = '서울 강남로 10 *****') =>
+        matchPickingRows([[], ['123456789012', name, zip, address, '테스트 상품 x1']], 0, columns, orders)[0];
+
+    assert.equal(match([order, longer]).orderId, order.orderId);
+    assert.equal(match([order]).matchMethod, '이름·주소·우편번호');
+    assert.equal(match([order], '김＊', '').orderId, order.orderId);
+    assert.equal(match([order, other], '김별').orderId, order.orderId);
+    assert.match(match([longer], '김별').reason, /없음/);
+    assert.match(match([longer]).reason, /없음/);
+    assert.match(match([order], '김*', '99999').reason, /없음/);
+    assert.match(match([order], '김*', '01234', '*****').reason, /없음/);
+    assert.match(match([order, other]).reason, /여러 건/);
+});

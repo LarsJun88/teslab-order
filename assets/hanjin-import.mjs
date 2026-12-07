@@ -99,13 +99,19 @@ export function matchPickingRows(rows, header, columns, orders) {
         const trackingNumber = String(row[columns.waybill] ?? '').replace(/[\s-]/g, '');
         const name = String(row[columns.name] ?? '').trim();
         const address = String(row[columns.address] ?? '').trim();
-        const namePrefix = normalizeText(name).split('*')[0].slice(0, 2);
+        const normalizedName = normalizeText(name);
+        const namePrefix = normalizedName.split('*')[0].slice(0, 2);
+        const shortMaskedName = /^\p{L}\*$/u.test(normalizedName);
+        const shortExactName = /^\p{L}{2}$/u.test(normalizedName);
         const zip = columns.zip >= 0 ? normalizePostalCode(row[columns.zip]) : '';
         const items = columns.items >= 0 ? normalizeItems(row[columns.items]) : '';
-        const matches = orders.filter(order =>
-            ['입금완료', '배송준비'].includes(order.status) && !order.trackingNumber &&
-            namePrefix.length === 2 && normalizeText(order.shipName).startsWith(namePrefix)
-        ).map(order => {
+        const matches = orders.filter(order => {
+            if (!['입금완료', '배송준비'].includes(order.status) || order.trackingNumber) return false;
+            const recipient = normalizeText(order.shipName);
+            if (shortMaskedName) return /^\p{L}{2}$/u.test(recipient) && recipient.startsWith(namePrefix);
+            if (shortExactName) return recipient === normalizedName;
+            return namePrefix.length === 2 && recipient.startsWith(namePrefix);
+        }).map(order => {
             const fullAddress = [order.addressBasic, order.addressDetail].filter(Boolean).join(' ');
             const orderItems = normalizeItems((order.cart || []).map(item =>
                 String(item.optionName || '') + ' x' + Number(item.quantity || 0)).join(' | '));
@@ -113,7 +119,7 @@ export function matchPickingRows(rows, header, columns, orders) {
                 zip: Boolean(zip && zip === normalizePostalCode(order.postalCode)),
                 items: Boolean(items && items === orderItems) };
         });
-        let candidates = matches.filter(match => match.address);
+        let candidates = matches.filter(match => match.address && (!shortMaskedName || !zip || match.zip));
         if (candidates.length > 1) {
             const zipAndItems = candidates.filter(match => match.zip && match.items);
             const sameItems = candidates.filter(match => match.items);
@@ -121,12 +127,13 @@ export function matchPickingRows(rows, header, columns, orders) {
             if (zipAndItems.length) candidates = zipAndItems;
             else if (sameItems.length) candidates = sameItems;
             else if (sameZip.length) candidates = sameZip;
-        } else if (candidates.length === 0) {
+        } else if (candidates.length === 0 && !shortMaskedName) {
             candidates = matches.filter(match => match.zip && match.items);
         }
         const candidate = candidates.length === 1 ? candidates[0].order : null;
         entries.push({ line: index + 1, trackingNumber, orderId: candidate?.orderId || '',
-            matchMethod: candidate ? (candidates[0].address ? '이름·주소' : '이름·우편번호·품목') : '',
+            matchMethod: candidate ? (shortMaskedName && zip ? '이름·주소·우편번호' :
+                candidates[0].address ? '이름·주소' : '이름·우편번호·품목') : '',
             expected: candidate ? { shipName: candidate.shipName || '', postalCode: candidate.postalCode || '',
                 addressBasic: candidate.addressBasic || '', addressDetail: candidate.addressDetail || '',
                 cart: (candidate.cart || []).map(item => ({ optionName: item.optionName || '', quantity: Number(item.quantity || 0) })) } : null,
