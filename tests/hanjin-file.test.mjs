@@ -87,3 +87,19 @@ test('two-character masked recipients require matching address and any supplied 
     assert.match(match([order], '김*', '01234', '*****').reason, /없음/);
     assert.match(match([order, other]).reason, /여러 건/);
 });
+
+test('masked picking rows match equivalent province names without ignoring address differences', () => {
+    const columns = { waybill: 0, name: 1, zip: 2, address: 3, items: 4 };
+    const row = ['123456789012', '김*', '31234', '충청남도 가상시 가상구 테스트12길 34 **********', '테스트 상품 x1'];
+    const order = { orderId: 'ORD-261208-98765', status: '배송준비', shipName: '김별',
+        postalCode: '31234', addressBasic: '충남 가상시 가상구 테스트12길 34', addressDetail: '101호',
+        cart: [{ optionName: '테스트 상품', quantity: 1 }] };
+    const match = (addressBasic, postalCode = order.postalCode) =>
+        matchPickingRows([[], row], 0, columns, [{ ...order, addressBasic, postalCode }])[0];
+
+    assert.equal(match(order.addressBasic).reason, '');
+    assert.equal(match(order.addressBasic).orderId, order.orderId);
+    assert.match(match(order.addressBasic.replace('충남', '충북')).reason, /없음/);
+    assert.match(match(order.addressBasic.replace('34', '35')).reason, /없음/);
+    assert.match(match(order.addressBasic, '31235').reason, /없음/);
+});
