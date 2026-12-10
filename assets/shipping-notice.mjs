@@ -1,6 +1,14 @@
 const KOREA_OFFSET = 9 * 60 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 
+export function getTemporaryShippingNotice(value, now = Date.now()) {
+    if (!value || typeof value.message !== 'string' || !value.message.trim()) return null;
+    const starts = Date.parse(value.startsAt);
+    const ends = Date.parse(value.endsAt);
+    if (!(starts <= now && now < ends)) return null;
+    return { title: value.title || '배송 일정 안내', message: value.message, version: 'temporary-' + value.startsAt };
+}
+
 export function getWeeklyShippingNotice(now = new Date()) {
     const korea = new Date(now.getTime() + KOREA_OFFSET);
     const day = korea.getUTCDay();

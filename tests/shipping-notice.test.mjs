@@ -2,7 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { getWeeklyShippingNotice, nextKoreaMidnight } from '../assets/shipping-notice.mjs';
+import { getTemporaryShippingNotice, getWeeklyShippingNotice, nextKoreaMidnight } from '../assets/shipping-notice.mjs';
+
+test('temporary shipping notice has a start and exclusive end in Korea time', () => {
+    const notice = { startsAt: '2026-12-10T00:00:00+09:00', endsAt: '2026-12-16T00:00:00+09:00',
+        title: '이번 주 배송 안내', message: '12월 15일(화) 일괄 발송' };
+    assert.equal(getTemporaryShippingNotice(notice, Date.parse('2026-12-09T23:59:59+09:00')), null);
+    assert.equal(getTemporaryShippingNotice(notice, Date.parse('2026-12-10T00:00:00+09:00')).message, notice.message);
+    assert.equal(getTemporaryShippingNotice(notice, Date.parse('2026-12-15T23:59:59+09:00')).title, notice.title);
+    assert.equal(getTemporaryShippingNotice(notice, Date.parse('2026-12-16T00:00:00+09:00')), null);
+});
 
 test('weekly notice uses the same Friday and Monday through the weekend', () => {
     for (const date of ['2026-11-20T00:00:00+09:00', '2026-11-21T12:00:00+09:00', '2026-11-22T12:00:00+09:00', '2026-11-23T23:59:59+09:00']) {
@@ -49,6 +58,7 @@ test('storefront respects the weekly switch and prioritizes manual notices', () 
     const context = vm.createContext({ document, window: {}, Date,
         localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
         getWeeklyShippingNotice: () => getWeeklyShippingNotice(new Date('2026-11-20T12:00:00+09:00')),
+        getTemporaryShippingNotice: value => getTemporaryShippingNotice(value, Date.parse('2026-11-20T12:00:00+09:00')),
         nextKoreaMidnight, localShippingNotice: { enabled: false, weeklyEnabled: true } });
     vm.runInContext(source, context);
     vm.runInContext('renderShippingNoticePopup()', context);
@@ -58,4 +68,6 @@ test('storefront respects the weekly switch and prioritizes manual notices', () 
     assert.equal(document.getElementById('shipping-notice-modal').classList.contains('hidden'), true);
     vm.runInContext("localShippingNotice = { enabled: true, weeklyEnabled: true, title: '휴가', message: '수동 공지', version: 'manual' }; renderShippingNoticePopup()", context);
     assert.equal(document.getElementById('shipping-notice-message').textContent, '수동 공지');
+    vm.runInContext("localShippingNotice.temporary = { startsAt: '2026-11-20T00:00:00+09:00', endsAt: '2026-11-24T00:00:00+09:00', message: '이번 주만 화요일 발송' }; renderShippingNoticePopup()", context);
+    assert.equal(document.getElementById('shipping-notice-message').textContent, '이번 주만 화요일 발송');
 });

@@ -654,7 +654,7 @@
 
 <script type="module">
     import { createOrderSubmitter } from "./assets/order-submission.mjs";
-    import { getWeeklyShippingNotice, nextKoreaMidnight } from "./assets/shipping-notice.mjs";
+    import { getTemporaryShippingNotice, getWeeklyShippingNotice, nextKoreaMidnight } from "./assets/shipping-notice.mjs?v=2";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
         getAuth,
@@ -1439,6 +1439,7 @@
         return {
             enabled: Boolean(value?.enabled),
             weeklyEnabled: value?.weeklyEnabled !== false,
+            temporary: value?.temporary ?? null,
             title: String(value?.title || '배송 일정 안내').trim() || '배송 일정 안내',
             message: String(value?.message || '').trim(),
             version: String(value?.version || '0')
@@ -1446,6 +1447,8 @@
     }
 
     function getActiveShippingNotice() {
+        const temporary = getTemporaryShippingNotice(localShippingNotice.temporary);
+        if (temporary) return temporary;
         if (localShippingNotice.enabled && localShippingNotice.message) return localShippingNotice;
         return localShippingNotice.weeklyEnabled ? getWeeklyShippingNotice() : null;
     }
@@ -1483,7 +1486,8 @@
 
     function renderNoticeUI(text) {
         const display = document.getElementById('notice-text-display');
-        if (display) display.textContent = text;
+        const temporary = getTemporaryShippingNotice(localShippingNotice.temporary);
+        if (display) display.textContent = temporary ? `[${temporary.title}]\n${temporary.message}\n\n${text}` : text;
     }
     function renderProductsUI() {
         const listContainer = document.getElementById('dynamic-product-list');

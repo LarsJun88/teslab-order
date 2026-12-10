@@ -4658,7 +4658,7 @@
         try {
             if (!isDemoMode) {
                 const shippingNoticeDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'shippingNotice');
-                await setDoc(shippingNoticeDocRef, nextNotice);
+                await setDoc(shippingNoticeDocRef, nextNotice, { merge: true });
             }
             localShippingNotice = nextNotice;
             localStorage.setItem('teslap_shipping_notice_cache', JSON.stringify(localShippingNotice));
