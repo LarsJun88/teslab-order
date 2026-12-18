@@ -495,3 +495,81 @@ test('daily statistics use the selected calendar date in Korea time', () => {
     page.run("changeStatsDay('2026-09-06')");
     assert.equal(page.run('getOrdersForActiveStatsMode(globalOrders).length'), 1);
 });
+
+test('checkout through admin edit preserves other orders, stock and private lookup boundaries', async () => {
+    const app = backendHarness();
+    const other = fixtureOrder(2, 'ORD-260906-1234');
+    await app.submit(other);
+    const untouched = structuredClone(app.records.get(orderPath + other.orderId));
+    const shop = pageHarness('index.html');
+    shop.capture.send = async order => ({ data: await app.submit(order) });
+    await shop.submit();
+    assert.equal(shop.capture.receipts.length, 1);
+    const id = shop.capture.receipts[0].orderId;
+    const saved = () => app.records.get(orderPath + id);
+    const stocks = () => app.records.get(catalogPath).products[0].optionStocks;
+    assert.equal(app.records.size, 3);
+    assert.equal(saved().status, '입금대기');
+    assert.equal(saved().finalTotal, 16000);
+    assert.equal(stocks().Black, 998);
+    const oldPhone = saved().ordererPhone;
+    const lookup = async phone => (await app.context.exports.lookupCustomerOrders({
+        auth: { uid: 'buyer' }, data: { name: saved().ordererName, phone }
+    })).orders;
+    assert.equal((await lookup(oldPhone))[0].orderId, id);
+
+    const admin = pageHarness('admin/index.html');
+    admin.capture.queryOrders = [structuredClone(saved())];
+    admin.context.saveDraft = async data => ({ data: await app.context.exports.updateOrderWithInventory({
+        auth: { uid: 'staff', token: { admin: true } }, data
+    }) });
+    admin.run('isAdminAuthenticated = true; updateOrderWithInventoryCall = saveDraft;');
+    assert.equal(await admin.run('loadAdminOrders()'), true);
+    admin.context.openAdminOrderEdit(id);
+    const phone = '01099998888';
+    admin.document.getElementById('admin-edit-orderer-phone').value = phone;
+    admin.context.removeAdminOrderEditItem(0);
+    admin.context.addAdminOrderEditItem();
+    admin.context.setAdminOrderEditProduct(0, 'test-product-0');
+    admin.context.setAdminOrderEditOption(0, 'Red');
+    admin.context.updateAdminOrderEditQuantity(0, 2);
+    const before = structuredClone(app.records);
+    app.db.failCommit = true;
+    await admin.context.saveAdminOrderEdit();
+    assert.deepEqual(app.records, before);
+    assert.equal(admin.run('globalOrders[0].ordererPhone'), oldPhone);
+    assert.equal(admin.run('editingAdminOrder.orderId'), id);
+    app.db.failCommit = false;
+    await admin.context.saveAdminOrderEdit();
+    assert.equal(admin.run('editingAdminOrder'), null);
+    assert.equal(admin.run('globalOrders[0].finalTotal'), 28000);
+    assert.equal(saved().finalTotal, 28000);
+    assert.equal(saved().status, '입금대기');
+    assert.equal(saved().ordererPhone, phone);
+    assert.equal(stocks().Black, 999);
+    assert.equal(stocks().Red, 997);
+    assert.equal((await lookup(oldPhone)).length, 0);
+    const result = await lookup(phone);
+    assert.equal(result.length, 1);
+    assert.equal(result[0].orderId, id);
+    assert.equal(result[0].cart[0].quantity, 2);
+    assert.equal(result[0].adminUpdatedBy, undefined);
+    assert.deepEqual(app.records.get(orderPath + other.orderId), untouched);
+    assert.equal(app.records.size, 3);
+});
+
+test('missing or non-admin credentials cannot change orders or inventory', async () => {
+    const app = backendHarness();
+    const order = fixtureOrder();
+    await app.submit(order);
+    const before = structuredClone(app.records);
+    const data = { orderId: order.orderId, details: { ...order, shippingMemo: 'Changed' },
+        cart: [{ productId: order.cart[0].productId, sourceIndex: 0, quantity: 2 }] };
+    for (const auth of [null, { uid: 'test-user', token: {} }, { uid: 'other', token: { admin: 'true' } }]) {
+        await assert.rejects(app.context.exports.updateOrderWithInventory({ auth, data }),
+            error => error.code === 'permission-denied');
+    }
+    await assert.rejects(app.context.exports.submitOrderWithInventory({ data: { order: fixtureOrder(1) } }),
+        error => error.code === 'unauthenticated');
+    assert.deepEqual(app.records, before);
+});
