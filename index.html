@@ -15,12 +15,10 @@
             // Theme selection remains optional when browser storage is unavailable.
         }
     </script>
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- FontAwesome for Premium Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="./assets/site.css?v=1">
 
     <style>
+        :where(.hidden) { display: none; }
         html {
             width: 100%;
             -webkit-text-size-adjust: 100%;
@@ -653,29 +651,11 @@
 </div>
 
 <script type="module">
-    import { createOrderSubmitter } from "./assets/order-submission.mjs";
-    import { getTemporaryShippingNotice, getWeeklyShippingNotice, nextKoreaMidnight } from "./assets/shipping-notice.mjs?v=2";
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-        getAuth,
-        signInAnonymously,
-        signInWithCustomToken
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-        getFirestore,
-        doc,
-        getDoc,
-        setDoc,
-        collection,
-        getDocsFromServer,
-        query,
-        where,
-        onSnapshot
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-    import {
-        getFunctions,
-        httpsCallable
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+        createOrderSubmitter, getTemporaryShippingNotice, getWeeklyShippingNotice, nextKoreaMidnight,
+        initializeApp, getAuth, signInAnonymously, signInWithCustomToken, getFirestore, doc,
+        getDoc, setDoc, collection, getDocsFromServer, query, where, onSnapshot, getFunctions, httpsCallable
+    } from "./assets/client.js?v=1";
 
     const firebaseConfig = {
         apiKey: "AIzaSyAGqFb_3nbwIShXC5VYX0ZPwtQGnVw0ytI",

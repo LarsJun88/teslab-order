@@ -16,17 +16,10 @@
             // Theme selection remains optional when browser storage is unavailable.
         }
     </script>
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts Noto Sans KR -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-    <!-- FontAwesome for Premium Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-    <!-- Daum Postcode API for Real Address Search -->
-    <script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+    <link rel="stylesheet" href="../assets/site.css?v=1">
 
     <style>
+        :where(.hidden) { display: none; }
         html {
             width: 100%;
             -webkit-text-size-adjust: 100%;
@@ -161,13 +154,13 @@
             <span class="font-extrabold text-slate-900 tracking-tight text-xl sm:text-2xl lg:text-4xl">롸쓰의 테슬랩</span>
         </div>
         <nav class="grid grid-cols-[1fr_1fr_1fr_auto] sm:flex w-full sm:w-auto h-12 sm:h-full gap-1 shrink-0 border-t border-slate-100 sm:border-t-0">
-            <button onclick="switchTab('order-tab', 'view-order-form')" id="order-tab" class="px-2 sm:px-3 lg:px-4 h-full border-b-2 border-transparent text-xs sm:text-sm lg:text-base font-semibold text-slate-500 hover:text-slate-800 transition-all flex items-center gap-1.5 tab-active">
+            <button onclick="switchTab('order-tab', 'view-order-form')" id="order-tab" class="px-2 sm:px-3 lg:px-4 h-full border-b-2 border-transparent text-xs sm:text-sm lg:text-base font-semibold text-slate-500 hover:text-slate-800 transition-all flex items-center gap-1.5">
                 <i class="fa-solid fa-store"></i> 상품구매
             </button>
             <button onclick="switchTab('track-tab', 'view-track-order')" id="track-tab" class="px-2 sm:px-3 lg:px-4 h-full border-b-2 border-transparent text-xs sm:text-sm lg:text-base font-semibold text-slate-500 hover:text-slate-800 transition-all flex items-center gap-1.5">
                 <i class="fa-solid fa-magnifying-glass"></i> 구매조회
             </button>
-            <button onclick="switchTab('admin-tab', 'view-admin-dashboard')" id="admin-tab" class="px-2 sm:px-3 lg:px-4 h-full border-b-2 border-transparent text-xs sm:text-sm lg:text-base font-semibold text-slate-500 hover:text-indigo-600 transition-all flex items-center gap-1.5">
+            <button onclick="switchTab('admin-tab', 'view-admin-dashboard')" id="admin-tab" class="px-2 sm:px-3 lg:px-4 h-full border-b-2 border-transparent text-xs sm:text-sm lg:text-base font-semibold text-slate-500 hover:text-indigo-600 transition-all flex items-center gap-1.5 tab-active">
                 <i class="fa-solid fa-user-gear"></i> 관리자모드
             </button>
 
@@ -183,7 +176,7 @@
 <main class="flex-grow max-w-5xl w-full mx-auto px-4 py-6">
 
     <!-- VIEW 1: ORDER FORM -->
-    <div id="view-order-form" class="space-y-6">
+    <div id="view-order-form" class="space-y-6 hidden">
         <div class="bg-gradient-to-r from-slate-900 to-indigo-950 rounded-2xl p-6 text-white shadow-md relative overflow-hidden">
             <div class="absolute -right-10 -bottom-10 w-40 h-40 bg-indigo-600/20 rounded-full blur-2xl"></div>
             <div class="relative z-10 space-y-1">
@@ -428,7 +421,7 @@
     </div>
 
     <!-- VIEW 3: ADMIN DASHBOARD -->
-    <div id="view-admin-dashboard" class="space-y-6 hidden">
+    <div id="view-admin-dashboard" class="space-y-6">
         <form id="admin-auth-panel" onsubmit="event.preventDefault(); authenticateAdmin()" class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 max-w-sm mx-auto text-center space-y-4">
             <i class="fa-solid fa-lock text-rose-500 text-3xl"></i>
             <div>
@@ -436,7 +429,8 @@
             </div>
             <input type="email" id="admin-email" required autocomplete="username" aria-label="관리자 이메일" placeholder="관리자 이메일" class="w-full rounded-xl border p-3 text-sm">
             <input type="password" autocomplete="current-password" id="admin_key" placeholder="비밀번호 입력" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-center text-sm outline-none focus:border-indigo-500">
-            <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition">
+            <p id="admin-login-status" role="status" class="text-sm text-slate-600">로그인 모듈을 불러오는 중입니다.</p>
+            <button id="admin-login-button" type="submit" disabled class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition disabled:opacity-50">
                 로그인
             </button>
         </form>
@@ -1161,38 +1155,21 @@
     </div>
 </div>
 
+<script>
+    window.addEventListener('DOMContentLoaded', () => {
+        if (typeof window.authenticateAdmin !== 'function') {
+            document.getElementById('admin-login-status').textContent =
+                '로그인 모듈을 불러오지 못했습니다. 새로고침 후에도 계속되면 사이트의 스크립트 차단 여부를 확인해 주세요.';
+        }
+    });
+</script>
 <script type="module">
-    import { createOrderSubmitter } from "../assets/order-submission.mjs";
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-        getAuth,
-        signInAnonymously,
-        signInWithCustomToken,
-        signInWithEmailAndPassword, signOut
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-        getFirestore,
-        doc,
-        getDoc,
-        setDoc,
-        updateDoc,
-        collection,
-        getDocsFromServer,
-        query,
-        where,
-        onSnapshot,
-        runTransaction
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-    import {
-        getFunctions,
-        httpsCallable
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
-    import {
-        getStorage,
-        ref,
-        uploadBytes,
-        getDownloadURL
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+        createOrderSubmitter, initializeApp, getAuth, signInAnonymously, signInWithCustomToken,
+        signInWithEmailAndPassword, signOut, getFirestore, doc, getDoc, setDoc, updateDoc,
+        collection, getDocsFromServer, query, where, onSnapshot, runTransaction,
+        getFunctions, httpsCallable, getStorage, ref, uploadBytes, getDownloadURL
+    } from "../assets/client.js?v=1";
 
     const firebaseConfig = {
         apiKey: "AIzaSyAGqFb_3nbwIShXC5VYX0ZPwtQGnVw0ytI",
@@ -1436,12 +1413,14 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+        const loginStatus = document.getElementById('admin-login-status');
+        loginStatus.hidden = Boolean(auth && db);
+        if (!loginStatus.hidden) loginStatus.textContent = '로그인 서비스를 시작할 수 없습니다. 새로고침해 주세요.';
+        document.getElementById('admin-login-button').disabled = !loginStatus.hidden;
         updateThemeToggle();
         renderNoticeUI(localNotice);
         renderProductsUI();
         calculateCartTotals();
-        switchTab('admin-tab', 'view-admin-dashboard');
-        runAuth();
     });
 
     // 🔒 [보안 강화 및 토큰 미스매치 무력화 패치]
@@ -2325,8 +2304,17 @@
         showToast(isIslandShipping ? "🚢 도서산간 배송비가 추가되었습니다." : "도서산간 배송비가 해제되었습니다.");
     };
 
-    window.execDaumPostcode = function() {
-        new daum.Postcode({
+    window.execDaumPostcode = async function() {
+        if (!window.daum?.Postcode) {
+            await new Promise(resolve => {
+                const script = document.createElement('script');
+                script.src = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+                script.onload = script.onerror = resolve;
+                document.head.appendChild(script);
+            });
+        }
+        if (!window.daum?.Postcode) return showToast('우편번호 서비스에 연결할 수 없습니다. 직접 입력을 이용해 주세요.');
+        new window.daum.Postcode({
             oncomplete: function(data) {
                 const addr = data.userSelectedType === 'R' ? data.roadAddress : data.jibunAddress;
 
@@ -2644,6 +2632,12 @@
     };
 
     window.authenticateAdmin = async function() {
+        const button = document.getElementById('admin-login-button');
+        if (button.disabled) return;
+        const status = document.getElementById('admin-login-status');
+        button.disabled = true;
+        status.hidden = false;
+        status.textContent = '로그인 중입니다.';
         const email = document.getElementById('admin-email').value.trim();
         const password = document.getElementById('admin_key');
         try {
@@ -2658,13 +2652,26 @@
             currentUser = user;
             isDemoMode = false;
             isAdminAuthenticated = true;
+            status.hidden = true;
             document.getElementById('admin-auth-panel').classList.add('hidden');
             document.getElementById('admin-content-panel').classList.remove('hidden');
+            const productsTab = document.getElementById('subtab-products');
+            productsTab.disabled = true;
+            productsTab.title = '상품 및 공지 불러오는 중';
+            void initCatalogAndNotice().finally(() => {
+                productsTab.disabled = false;
+                productsTab.title = '';
+            });
             await loadAdminOrders();
             renderAdminProducts();
             startOrderNotificationListenerIfReady();
         } catch (err) {
-            showToast(err.code ? "이메일과 비밀번호, 로그인 설정을 확인해 주세요." : err.message);
+            if (isAdminAuthenticated) return showToast('관리자 화면을 불러오지 못했습니다. 새로고침해 주세요.');
+            status.textContent = err.code === 'auth/network-request-failed'
+                ? '로그인 서버에 연결할 수 없습니다. 네트워크에서 identitytoolkit.googleapis.com 및 securetoken.googleapis.com 접속이 가능한지 확인해 주세요.'
+                : err.code ? '이메일과 비밀번호, 로그인 설정을 확인해 주세요.' : err.message;
+        } finally {
+            button.disabled = false;
         }
     };
 
@@ -5399,6 +5406,7 @@
         document.getElementById(activeViewId).classList.remove('hidden');
 
         if (activeViewId === 'view-order-form') {
+            if (!currentUser && !document.getElementById('admin-login-button').disabled) runAuth();
             requestAnimationFrame(() => hydrateProductCardImages(document.getElementById('dynamic-product-list')));
         }
 
