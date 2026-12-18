@@ -2054,12 +2054,12 @@
         }
     };
 
-    function getCourierTrackingUrl(courier, trackingNumber) {
-        const waybill = String(trackingNumber || '').replace(/[^0-9A-Za-z-]/g, '');
-
+    function getHanjinTrackingUrl(trackingNumber) {
+        const waybill = String(trackingNumber ?? '').replace(/[\s-]/g, '');
         if (!waybill) return '';
-
-        return 'https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038';
+        const base = 'https://www.hanjin.com/kor/CMS/DeliveryMgr/';
+        if (!/^\d{10,14}$/.test(waybill)) return base + 'WaybillSch.do?mCode=MN038';
+        return base + 'WaybillResult.do?mCode=MN038&schLang=KR&wblnumText2=' + waybill;
     }
     function renderFoundOrders(foundOrders) {
         const resultContainer = document.getElementById('track-result-container');
@@ -2087,7 +2087,7 @@
             };
 
             const badgeClass = statusColors[order.status] || "bg-slate-100 text-slate-600";
-            const trackingUrl = getCourierTrackingUrl(order.courier || '한진택배', order.trackingNumber);
+            const trackingUrl = getHanjinTrackingUrl(order.trackingNumber);
             const trackingMarkup = trackingUrl
                 ? `<a href="${trackingUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 font-mono font-black text-indigo-700 underline decoration-indigo-200 underline-offset-2 hover:text-indigo-900"><span>[한진택배] ${escapeHtml(order.trackingNumber)}</span><span class="font-sans text-[10px]">배송조회</span><i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></a>`
                 : "검수 및 패키징 대기중";
