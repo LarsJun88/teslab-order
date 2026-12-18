@@ -10,6 +10,13 @@ for (const path of ['index.html', 'admin/index.html']) {
         assert.equal(styles.length, 1);
         const css = readFileSync(new URL(styles[0].split('"')[3], url), 'utf8');
         assert.match(css, /\.hidden\{display:none\}/);
+        assert.match(css, /font-family: "Teslab Latin", Arial,/);
+        assert.doesNotMatch(css, /fa-solid-900\.woff2|Font Awesome 6 Free/);
+        assert.equal(readFileSync(new URL('./assets/inter-latin.woff2', new URL('../', import.meta.url)))
+            .toString('ascii', 0, 4), 'wOF2');
+        for (const name of new Set(source.match(/\bfa-[a-z0-9-]+/g))) {
+            if (name !== 'fa-solid') assert.ok(css.includes('i.' + name + '{--icon-width:'), name);
+        }
         assert.doesNotMatch(source, /<script[^>]* src="https?:/);
         const module = source.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
         const imports = [...module.matchAll(/import\s*\{([^}]+)\}\s*from\s*"([^"]+)"/g)];
