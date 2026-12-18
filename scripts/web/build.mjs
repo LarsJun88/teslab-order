@@ -22,7 +22,7 @@ await build({
 
 execFileSync(process.execPath, [
     modules + '/tailwindcss/lib/cli.js', '--minify',
-    '--content', './index.html,./admin/index.html,./assets/*.mjs',
+    '--content', './index.html,./admin/index.html,./assets/*.mjs,./assets/connection-check.js',
     '--output', 'assets/site.css'
 ], { stdio: 'inherit' });
 const solid = read(icons + '/css/solid.min.css')

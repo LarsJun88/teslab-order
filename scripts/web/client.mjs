@@ -1,7 +1,7 @@
 export { initializeApp } from 'firebase/app';
 export { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 export {
-    getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocsFromServer,
+    getFirestore, initializeFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocsFromServer,
     query, where, onSnapshot, runTransaction
 } from 'firebase/firestore';
 export { getFunctions, httpsCallable } from 'firebase/functions';

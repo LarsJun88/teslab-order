@@ -16,7 +16,7 @@
             // Theme selection remains optional when browser storage is unavailable.
         }
     </script>
-    <link rel="stylesheet" href="../assets/site.css?v=1">
+    <link rel="stylesheet" href="../assets/site.css?v=2">
 
     <style>
         :where(.hidden) { display: none; }
@@ -422,6 +422,25 @@
 
     <!-- VIEW 3: ADMIN DASHBOARD -->
     <div id="view-admin-dashboard" class="space-y-6">
+        <div class="flex flex-wrap items-center justify-center gap-3 text-sm font-bold">
+            <a id="connection-mode" class="text-indigo-700 underline" href="?mode=compat">호환 모드로 열기</a>
+            <button type="button" id="check-network" class="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                <i class="fa-solid fa-signal mr-1" aria-hidden="true"></i>연결 진단
+            </button>
+        </div>
+        <section id="network-report" hidden class="mx-auto max-w-xl space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="font-bold">서버 연결 진단</h3>
+                <button type="button" id="close-report" aria-label="진단 닫기" title="닫기" class="p-2"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <ul id="network-results" class="divide-y divide-slate-100"></ul>
+            <p class="text-xs text-slate-500">서버 응답 여부만 확인합니다. 로그인이나 주문 조회 성공을 의미하지 않습니다.</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span id="diagnosis-status" role="status"></span>
+                <button id="copy-report" type="button" disabled class="rounded-lg bg-indigo-600 px-3 py-2 font-bold text-white disabled:opacity-50"><i class="fa-solid fa-copy mr-1"></i>전산팀 요청문 복사</button>
+            </div>
+            <textarea id="report-text" hidden readonly aria-label="전산팀 요청문" rows="7" class="w-full rounded border p-2"></textarea>
+        </section>
         <form id="admin-auth-panel" onsubmit="event.preventDefault(); authenticateAdmin()" class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 max-w-sm mx-auto text-center space-y-4">
             <i class="fa-solid fa-lock text-rose-500 text-3xl"></i>
             <div>
@@ -429,7 +448,7 @@
             </div>
             <input type="email" id="admin-email" required autocomplete="username" aria-label="관리자 이메일" placeholder="관리자 이메일" class="w-full rounded-xl border p-3 text-sm">
             <input type="password" autocomplete="current-password" id="admin_key" placeholder="비밀번호 입력" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-center text-sm outline-none focus:border-indigo-500">
-            <p id="admin-login-status" role="status" class="text-sm text-slate-600">로그인 모듈을 불러오는 중입니다.</p>
+            <p id="admin-login-status" role="status" class="break-words text-sm text-slate-600">로그인 모듈을 불러오는 중입니다.</p>
             <button id="admin-login-button" type="submit" disabled class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition disabled:opacity-50">
                 로그인
             </button>
@@ -1155,6 +1174,7 @@
     </div>
 </div>
 
+<script src="../assets/connection-check.js?v=1" defer></script>
 <script>
     window.addEventListener('DOMContentLoaded', () => {
         if (typeof window.authenticateAdmin !== 'function') {
@@ -1166,10 +1186,10 @@
 <script type="module">
     import {
         createOrderSubmitter, initializeApp, getAuth, signInAnonymously, signInWithCustomToken,
-        signInWithEmailAndPassword, signOut, getFirestore, doc, getDoc, setDoc, updateDoc,
+        signInWithEmailAndPassword, signOut, getFirestore, initializeFirestore, doc, getDoc, setDoc, updateDoc,
         collection, getDocsFromServer, query, where, onSnapshot, runTransaction,
         getFunctions, httpsCallable, getStorage, ref, uploadBytes, getDownloadURL
-    } from "../assets/client.js?v=1";
+    } from "../assets/client.js?v=2";
 
     const firebaseConfig = {
         apiKey: "AIzaSyAGqFb_3nbwIShXC5VYX0ZPwtQGnVw0ytI",
@@ -1387,7 +1407,9 @@
     try {
         app = initializeApp(firebaseConfig, "teslab-admin");
         auth = getAuth(app);
-        db = getFirestore(app);
+        db = window.location?.search && new URLSearchParams(window.location.search).get('mode') === 'compat'
+            ? initializeFirestore(app, { experimentalForceLongPolling: true })
+            : getFirestore(app);
         storage = getStorage(app);
         cloudFunctions = getFunctions(app, "asia-northeast3");
         submitOrderWithInventoryCall = httpsCallable(cloudFunctions, "submitOrderWithInventory");
@@ -2644,7 +2666,8 @@
             if (authRequest) await authRequest;
             const { user } = await signInWithEmailAndPassword(auth, email, password.value);
             password.value = '';
-            if ((await user.getIdTokenResult(true)).claims.admin !== true) {
+            // The password sign-in just issued a fresh ID token, including custom claims.
+            if ((await user.getIdTokenResult()).claims.admin !== true) {
                 await signOut(auth);
                 currentUser = null;
                 throw new Error("관리자 권한이 등록되지 않은 계정입니다.");
@@ -2667,9 +2690,13 @@
             startOrderNotificationListenerIfReady();
         } catch (err) {
             if (isAdminAuthenticated) return showToast('관리자 화면을 불러오지 못했습니다. 새로고침해 주세요.');
-            status.textContent = err.code === 'auth/network-request-failed'
-                ? '로그인 서버에 연결할 수 없습니다. 네트워크에서 identitytoolkit.googleapis.com 및 securetoken.googleapis.com 접속이 가능한지 확인해 주세요.'
-                : err.code ? '이메일과 비밀번호, 로그인 설정을 확인해 주세요.' : err.message;
+            if (navigator.onLine === false || err.code === 'auth/network-request-failed') {
+                status.textContent = '로그인 서버에 연결할 수 없습니다. 연결 진단에서 로그인 서버(identitytoolkit.googleapis.com) 응답을 확인해 주세요.';
+            } else if (err.code === 'auth/too-many-requests') {
+                status.textContent = '로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+            } else {
+                status.textContent = err.code ? '이메일과 비밀번호, 로그인 설정을 확인해 주세요.' : err.message;
+            }
         } finally {
             button.disabled = false;
         }
@@ -2773,11 +2800,13 @@
         showToast("🔔 주문 알림이 켜졌습니다.");
     };
 
-    function showAdminOrderLoadError() {
+    function showAdminOrderLoadError(error) {
         document.getElementById('admin-orders-error').classList.remove('hidden');
-        document.getElementById('admin-orders-error-message').textContent = hasLoadedAdminOrders
-            ? '최신 주문을 불러오지 못했습니다. 마지막으로 조회한 목록과 집계가 표시됩니다.'
-            : '주문을 불러오지 못했습니다. 연결을 확인한 뒤 다시 불러와 주세요.';
+        const reason = error?.code === 'permission-denied' || error?.code === 'unauthenticated'
+            ? '주문 조회 권한을 확인할 수 없습니다. 다시 로그인해 주세요.'
+            : '주문을 불러오지 못했습니다. 연결 진단에서 주문 서버 응답을 확인해 주세요.';
+        document.getElementById('admin-orders-error-message').textContent =
+            reason + (hasLoadedAdminOrders ? ' 마지막으로 조회한 목록과 집계가 표시됩니다.' : '');
         if (hasLoadedAdminOrders) return;
 
         for (const id of ['admin-table-body', 'completed-table-body']) {
@@ -2812,7 +2841,7 @@
                 return true;
             } catch (err) {
                 console.error('Admin order load failed.', err);
-                showAdminOrderLoadError();
+                showAdminOrderLoadError(err);
                 return false;
             }
         })().finally(() => { adminOrdersLoadPromise = null; });
@@ -2824,6 +2853,12 @@
             await renderAdminStatistics();
         }
     };
+
+    window.addEventListener('online', () => {
+        if (isAdminAuthenticated && !document.getElementById('admin-orders-error').classList.contains('hidden')) {
+            retryAdminOrderLoad();
+        }
+    });
 
     function normalizeOrderSearchValue(value) {
         return String(value || "").replace(/[^0-9a-zA-Z가-힣]/g, "").toLowerCase();
